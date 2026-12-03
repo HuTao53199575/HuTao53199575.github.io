@@ -39,24 +39,57 @@ desktopQuery.addEventListener('change', event => { if (event.matches) closeMenu(
 const sections = [...document.querySelectorAll('main > section[id]')];
 const navLinks = [...navigation.querySelectorAll('a')];
 const backTop = document.querySelector('.back-top');
-let scrollQueued = false;
+// Scroll frames compare cached positions and only write when the UI changes.
+let sectionStarts = [];
+let maxScroll = 0;
+let previousSection;
+let topVisible;
+let frame = 0;
+let needsMeasure = true;
 function updateNavigation() {
-  const position = window.scrollY + 160;
-  let current = sections[0].id;
-  for (const section of sections) { if (section.offsetTop <= position) current = section.id; }
-  if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 8) current = sections.at(-1).id;
-  for (const link of navLinks) {
-    const active = link.hash === '#' + current;
-    link.classList.toggle('active', active);
-    if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  frame = 0;
+  const y = window.scrollY;
+  if (needsMeasure) {
+    sectionStarts = sections.map(section => section.getBoundingClientRect().top + y);
+    maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    needsMeasure = false;
   }
-  backTop.classList.toggle('visible', window.scrollY > 500);
-  scrollQueued = false;
+  let activeIndex = 0;
+  for (let i = 1; i < sectionStarts.length; i++) {
+    if (sectionStarts[i] <= y + 125) activeIndex = i;
+  }
+  if (maxScroll > 8 && y >= maxScroll - 8) activeIndex = sections.length - 1;
+  const current = sections[activeIndex].id;
+  if (current !== previousSection) {
+    for (const link of navLinks) {
+      const active = link.hash === '#' + current;
+      link.classList.toggle('active', active);
+      if (active) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    }
+    previousSection = current;
+  }
+  const showTop = y > 500;
+  if (showTop !== topVisible) {
+    backTop.classList.toggle('visible', showTop);
+    topVisible = showTop;
+  }
 }
-window.addEventListener('scroll', () => {
-  if (!scrollQueued) { scrollQueued = true; window.requestAnimationFrame(updateNavigation); }
-}, { passive: true });
-window.addEventListener('resize', updateNavigation);
+function queueNavigation() {
+  if (!frame) frame = requestAnimationFrame(updateNavigation);
+}
+function invalidateNavigation() {
+  needsMeasure = true;
+  queueNavigation();
+}
+window.addEventListener('scroll', queueNavigation, { passive: true });
+window.addEventListener('resize', invalidateNavigation);
+window.addEventListener('pageshow', invalidateNavigation);
+if ('ResizeObserver' in window) {
+  const layoutObserver = new ResizeObserver(invalidateNavigation);
+  layoutObserver.observe(document.body);
+  sections.forEach(section => layoutObserver.observe(section));
+}
 updateNavigation();
 
 const ghost = document.querySelector('#ghost-button');
@@ -64,16 +97,21 @@ const toast = document.querySelector('#toast');
 const greetings = ['小幽灵收到你的招呼啦，啵唧 ♡', '送你一朵小花，今天也要开心呀 ✿', '欢迎常来胡桃的小窝坐坐 (｡･ω･｡)'];
 let greetingIndex = 0;
 let toastTimer;
+let ghostAnimation;
 ghost.addEventListener('click', () => {
   toast.textContent = greetings[greetingIndex++ % greetings.length];
   toast.classList.add('visible');
-  ghost.classList.remove('boop');
-  void ghost.offsetWidth;
-  ghost.classList.add('boop');
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && ghost.animate) {
+    ghostAnimation?.cancel();
+    ghostAnimation = ghost.animate([
+      { transform: 'rotate(12deg)' },
+      { transform: 'rotate(-8deg) translateY(-10px) scale(1.06)', offset: .45 },
+      { transform: 'rotate(12deg)' }
+    ], { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)' });
+  }
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => toast.classList.remove('visible'), 3200);
 });
-ghost.addEventListener('animationend', () => ghost.classList.remove('boop'));
 
 const avatar = document.querySelector('.hero-avatar');
 function avatarFallback() { avatar.hidden = true; }
@@ -86,3 +124,57 @@ function chartFallback() { chart.parentElement.hidden = true; chartError.hidden 
 chart.addEventListener('error', chartFallback);
 if (chart.complete && !chart.naturalWidth) chartFallback();
 document.querySelector('#year').textContent = String(new Date().getFullYear());
+
+// Autoplay where allowed; a gesture retries only while music is wanted.
+const music = document.querySelector('#background-music');
+const musicToggle = document.querySelector('#music-toggle');
+const musicStatus = document.querySelector('#music-status');
+const musicKey = 'hutao-music';
+let musicWanted = true;
+try { musicWanted = localStorage.getItem(musicKey) !== 'off'; } catch (_) {}
+let playPending = false;
+let attempt = 0;
+function syncMusic(playing) {
+  musicToggle.setAttribute('aria-pressed', String(playing));
+  musicToggle.title = playing ? '暂停背景音乐' : '播放背景音乐';
+}
+async function startMusic(interactive = false) {
+  if (!musicWanted || playPending || !music.paused) return;
+  playPending = true;
+  const request = ++attempt;
+  try {
+    await music.play();
+  } catch (error) {
+    if (request === attempt && interactive && error.name !== 'AbortError') {
+      musicStatus.textContent = '暂时无法播放背景音乐，请再试一次。';
+    }
+  } finally {
+    if (request === attempt) playPending = false;
+  }
+}
+music.addEventListener('playing', () => {
+  if (!musicWanted) { music.pause(); return; }
+  musicStatus.textContent = '';
+  syncMusic(true);
+});
+music.addEventListener('pause', () => syncMusic(false));
+music.addEventListener('error', () => syncMusic(false));
+musicToggle.addEventListener('click', () => {
+  musicWanted = music.paused && !playPending;
+  try { localStorage.setItem(musicKey, musicWanted ? 'on' : 'off'); } catch (_) {}
+  if (musicWanted) {
+    musicStatus.textContent = '';
+    startMusic(true);
+  } else {
+    ++attempt;
+    playPending = false;
+    music.pause();
+    syncMusic(false);
+  }
+});
+document.addEventListener('click', event => {
+  if (!musicToggle.contains(event.target)) startMusic();
+}, { passive: true });
+musicToggle.hidden = false;
+if ('requestIdleCallback' in window) requestIdleCallback(() => startMusic(), { timeout: 1100 });
+else window.setTimeout(() => startMusic(), 500);

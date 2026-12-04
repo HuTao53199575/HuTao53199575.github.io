@@ -18,9 +18,13 @@
   .main-nav.open{animation:menu-in .18s ease-out}
   @keyframes menu-in{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
 }
+.music-toggle{position:fixed;left:max(24px,env(safe-area-inset-left));bottom:calc(24px + env(safe-area-inset-bottom));z-index:45;display:grid;place-items:center;width:48px;height:48px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--accent);box-shadow:var(--shadow);transition:background .2s,border-color .2s}
 .music-toggle[hidden]{display:none}
-.music-toggle[aria-pressed=true]{color:var(--accent);background:var(--surface-soft)}
-.music-toggle[aria-pressed=true] .music-slash{display:none}
+.music-toggle:hover,.music-toggle[aria-pressed=true]{background:var(--surface-soft);border-color:var(--pink)}
+.music-toggle .icon{width:24px;height:24px}
+.music-toggle .music-stop,.music-toggle[aria-pressed=true] .music-note{display:none}
+.music-toggle[aria-pressed=true] .music-stop{display:block;fill:currentColor;stroke:none}
+@media(max-width:760px){.music-toggle{left:max(12px,env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));width:44px;height:44px}}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(hover:none){
   .project-card:hover,.button:hover,.social-links a:hover,.icon-button:hover,.ghost-button:hover{transform:none}

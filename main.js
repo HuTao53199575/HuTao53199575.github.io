@@ -125,56 +125,54 @@ chart.addEventListener('error', chartFallback);
 if (chart.complete && !chart.naturalWidth) chartFallback();
 document.querySelector('#year').textContent = String(new Date().getFullYear());
 
-// Autoplay where allowed; a gesture retries only while music is wanted.
+// Music starts only when the floating button is clicked.
 const music = document.querySelector('#background-music');
 const musicToggle = document.querySelector('#music-toggle');
 const musicStatus = document.querySelector('#music-status');
-const musicKey = 'hutao-music';
-let musicWanted = true;
-try { musicWanted = localStorage.getItem(musicKey) !== 'off'; } catch (_) {}
+let musicWanted = false;
 let playPending = false;
 let attempt = 0;
 function syncMusic(playing) {
   musicToggle.setAttribute('aria-pressed', String(playing));
-  musicToggle.title = playing ? '暂停背景音乐' : '播放背景音乐';
+  const label = playing ? '停止背景音乐' : '播放背景音乐';
+  musicToggle.title = label;
+  musicToggle.setAttribute('aria-label', label);
 }
-async function startMusic(interactive = false) {
-  if (!musicWanted || playPending || !music.paused) return;
-  playPending = true;
-  const request = ++attempt;
-  try {
-    await music.play();
-  } catch (error) {
-    if (request === attempt && interactive && error.name !== 'AbortError') {
-      musicStatus.textContent = '暂时无法播放背景音乐，请再试一次。';
-    }
-  } finally {
-    if (request === attempt) playPending = false;
-  }
+function stopMusic() {
+  musicWanted = false;
+  ++attempt;
+  playPending = false;
+  music.pause();
+  music.currentTime = 0;
+  syncMusic(false);
 }
 music.addEventListener('playing', () => {
-  if (!musicWanted) { music.pause(); return; }
+  if (!musicWanted) { stopMusic(); return; }
   musicStatus.textContent = '';
   syncMusic(true);
 });
 music.addEventListener('pause', () => syncMusic(false));
-music.addEventListener('error', () => syncMusic(false));
-musicToggle.addEventListener('click', () => {
-  musicWanted = music.paused && !playPending;
-  try { localStorage.setItem(musicKey, musicWanted ? 'on' : 'off'); } catch (_) {}
-  if (musicWanted) {
-    musicStatus.textContent = '';
-    startMusic(true);
-  } else {
-    ++attempt;
-    playPending = false;
-    music.pause();
-    syncMusic(false);
+music.addEventListener('error', () => {
+  stopMusic();
+  musicStatus.textContent = '音乐加载失败，请点击重试。';
+});
+musicToggle.addEventListener('click', async () => {
+  if (playPending || !music.paused) { stopMusic(); return; }
+  musicWanted = true;
+  playPending = true;
+  musicStatus.textContent = '';
+  const request = ++attempt;
+  try {
+    if (music.error) music.load();
+    await music.play();
+  } catch (error) {
+    if (request === attempt) {
+      musicWanted = false;
+      syncMusic(false);
+      if (error.name !== 'AbortError') musicStatus.textContent = '暂时无法播放背景音乐，请点击重试。';
+    }
+  } finally {
+    if (request === attempt) playPending = false;
   }
 });
-document.addEventListener('click', event => {
-  if (!musicToggle.contains(event.target)) startMusic();
-}, { passive: true });
 musicToggle.hidden = false;
-if ('requestIdleCallback' in window) requestIdleCallback(() => startMusic(), { timeout: 1100 });
-else window.setTimeout(() => startMusic(), 500);

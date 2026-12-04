@@ -20,7 +20,7 @@
 
 ## 外部图片
 
-头像使用 GitHub 公开头像。贡献日历通过 [GitHub Chart](https://github.com/2016rshah/githubchart-api) 加载 HuTao53199575 的真实贡献数据，颜色参数为 `d46b98`，缓存更新由该服务处理。图表无法加载时显示 GitHub 主页入口，不生成模拟贡献数据。
+头像使用 GitHub 公开头像。贡献日历通过 [GitHub Chart](https://github.com/2016rshah/githubchart-api) 加载 HuTao53199575 的真实贡献数据，颜色参数为 `d46b98`，缓存更新由该服务处理。手机等窄屏默认滚动到最近的贡献记录，并显示左右滑动查看全年的提示；手动浏览旧记录时保留浏览位置。图表无法加载时显示 GitHub 主页入口，不生成模拟贡献数据。
 
 ## 背景音乐
 

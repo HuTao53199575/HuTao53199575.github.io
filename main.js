@@ -120,9 +120,33 @@ if (avatar.complete && !avatar.naturalWidth) avatarFallback();
 
 const chart = document.querySelector('#contribution-chart');
 const chartError = document.querySelector('#chart-error');
-function chartFallback() { chart.parentElement.hidden = true; chartError.hidden = false; }
+const chartScroll = chart.parentElement;
+const chartHint = document.querySelector('#chart-hint');
+let followLatestContributions = true;
+function syncContributionViewport() {
+  if (!chart.naturalWidth) return;
+  const overflow = Math.max(0, chartScroll.scrollWidth - chartScroll.clientWidth);
+  chartHint.hidden = overflow <= 1;
+  chartScroll.setAttribute('aria-label', overflow > 1
+    ? 'GitHub 贡献日历，默认显示最近记录，可左右滑动查看全年'
+    : 'GitHub 贡献日历');
+  if (overflow <= 1) followLatestContributions = true;
+  if (followLatestContributions) chartScroll.scrollLeft = overflow;
+}
+chartScroll.addEventListener('scroll', () => {
+  followLatestContributions = chartScroll.scrollWidth - chartScroll.clientWidth - chartScroll.scrollLeft < 8;
+}, { passive: true });
+chart.addEventListener('load', syncContributionViewport);
+if ('ResizeObserver' in window) {
+  const chartObserver = new ResizeObserver(syncContributionViewport);
+  chartObserver.observe(chartScroll);
+} else {
+  window.addEventListener('resize', syncContributionViewport);
+}
+function chartFallback() { chartScroll.hidden = true; chartHint.hidden = true; chartError.hidden = false; }
 chart.addEventListener('error', chartFallback);
 if (chart.complete && !chart.naturalWidth) chartFallback();
+else syncContributionViewport();
 document.querySelector('#year').textContent = String(new Date().getFullYear());
 
 // Music starts only when the floating button is clicked.
